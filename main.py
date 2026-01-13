@@ -12,7 +12,7 @@ TEMPLATE_NAME = "daily_vocabulary"
 # 1. ASK GOOGLE (Standard V1 API - Most Stable)
 def get_content():
     # We use 'v1' (Stable) instead of 'v1beta'
-    url = f"https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
+    url = f"https://generativelanguage.googleapis.com/v1/models/gemini-2.0:generateContent?key={GEMINI_KEY}"
     
     headers = {"Content-Type": "application/json"}
     
