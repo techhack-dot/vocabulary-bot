@@ -1,6 +1,5 @@
 import os
 import requests
-import google.generativeai as genai
 from gtts import gTTS
 
 # --- LOAD SECRETS ---
@@ -8,40 +7,49 @@ GEMINI_KEY = os.environ["GEMINI_API_KEY"]
 WHATSAPP_TOKEN = os.environ["WHATSAPP_TOKEN"]
 PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
-TEMPLATE_NAME = "daily_vocab" # Must match your template name
+TEMPLATE_NAME = "daily_vocab"
 
-# 1. ASK THE AI FOR WORDS
+# 1. ASK GOOGLE (Direct API Call - No Library Needed)
 def get_content():
-    genai.configure(api_key=GEMINI_KEY)
-    model = genai.GenerativeModel("gemini-pro")
+    # We use the official V1 URL which is stable
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
     
-    # Prompt for the written text
-    text_prompt = """
-    Teach me 5 advanced English words.
-    Format as a clean list.
-    For each word: Word - Meaning - Short Sentence.
-    Do NOT use asterisks (*) or bold text.
-    """
-    response = model.generate_content(text_prompt)
-    clean_text = response.text
+    headers = {"Content-Type": "application/json"}
+    
+    # Prompt for written text
+    payload_text = {
+        "contents": [{
+            "parts": [{"text": "Teach me 5 useful English words. Format as a numbered list: Word - Meaning - Sentence. No bold text."}]
+        }]
+    }
+    
+    response = requests.post(url, headers=headers, json=payload_text)
+    # If this fails, print why
+    if response.status_code != 200:
+        print("Google Error:", response.text)
+        return "Error getting words", "Error"
+        
+    clean_text = response.json()['candidates'][0]['content']['parts'][0]['text']
 
-    # Prompt for the audio script (spoken slowly)
-    audio_prompt = f"""
-    Read this list clearly for a student.
-    Read the word, pause for 1 second, read the meaning.
-    Text: {clean_text}
-    """
-    audio_resp = model.generate_content(audio_prompt)
-    return clean_text, audio_resp.text
+    # Prompt for audio script
+    payload_audio = {
+        "contents": [{
+            "parts": [{"text": f"Read this list slowly for a student: {clean_text}"}]
+        }]
+    }
+    response_audio = requests.post(url, headers=headers, json=payload_audio)
+    audio_script = response_audio.json()['candidates'][0]['content']['parts'][0]['text']
+    
+    return clean_text, audio_script
 
-# 2. CREATE THE MP3 FILE
+# 2. CREATE AUDIO
 def create_audio(script):
     tts = gTTS(text=script, lang='en', slow=False) 
     filename = "lesson.mp3"
     tts.save(filename)
     return filename
 
-# 3. UPLOAD AUDIO TO WHATSAPP
+# 3. UPLOAD TO WHATSAPP
 def upload_media(filename):
     url = f"https://graph.facebook.com/v19.0/{PHONE_ID}/media"
     headers = {"Authorization": f"Bearer {WHATSAPP_TOKEN}"}
@@ -51,9 +59,10 @@ def upload_media(filename):
         'messaging_product': (None, 'whatsapp')
     }
     response = requests.post(url, headers=headers, files=files)
-    return response.json()['id'] # We need this ID for the message
+    print("Upload Status:", response.json())
+    return response.json()['id']
 
-# 4. SEND THE MESSAGE (AUDIO + TEXT)
+# 4. SEND MESSAGE
 def send_whatsapp(media_id, message_text):
     url = f"https://graph.facebook.com/v19.0/{PHONE_ID}/messages"
     headers = {
@@ -70,28 +79,33 @@ def send_whatsapp(media_id, message_text):
             "language": {"code": "en_US"},
             "components": [
                 {
-                    "type": "header", # The Audio File
+                    "type": "header",
                     "parameters": [{"type": "audio", "audio": {"id": media_id}}]
                 },
                 {
-                    "type": "body", # The Text List
+                    "type": "body",
                     "parameters": [{"type": "text", "text": message_text[:1000]}]
                 }
             ]
         }
     }
     response = requests.post(url, headers=headers, json=data)
-    print("Sent!", response.json())
+    print("Send Status:", response.json())
 
+# EXECUTE
 if __name__ == "__main__":
-    print("Generating...")
-    text_data, audio_script = get_content()
+    print("1. Asking Google...")
+    text_data, audio_data = get_content()
     
-    print("Recording Voice...")
-    audio_file = create_audio(audio_script)
-    
-    print("Uploading...")
-    media_id = upload_media(audio_file)
-    
-    print("Sending...")
-    send_whatsapp(media_id, text_data)
+    if text_data != "Error getting words":
+        print("2. Making Audio...")
+        audio_file = create_audio(audio_data)
+        
+        print("3. Uploading...")
+        media_id = upload_media(audio_file)
+        
+        print("4. Sending...")
+        send_whatsapp(media_id, text_data)
+        print("Done!")
+    else:
+        print("Failed to get words from Google.")
