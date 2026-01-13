@@ -9,10 +9,10 @@ PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
 TEMPLATE_NAME = "daily_vocabulary"
 
-# 1. ASK GOOGLE (Standard V1 API - Most Stable)
+# 1. ASK GOOGLE
 def get_content():
-    # We use 'v1' (Stable) instead of 'v1beta'
-    url = f"https://generativelanguage.googleapis.com/v1/models/gemini-2.0:generateContent?key={GEMINI_KEY}"
+    # FIXED URL: Using 'v1beta' (The store that works) + 'gemini-1.5-flash' (The standard model)
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
     
     headers = {"Content-Type": "application/json"}
     
@@ -24,18 +24,12 @@ def get_content():
     
     response = requests.post(url, headers=headers, json=payload_text)
     
-    # Error Handling
+    # Debugging: Print exactly what Google says if it fails
     if response.status_code != 200:
-        print("Google Error:", response.text)
-        # If 1.5 fails, try the generic 'gemini-pro' as backup
-        if response.status_code == 404:
-            print("Retrying with Gemini Pro...")
-            url = f"https://generativelanguage.googleapis.com/v1/models/gemini-pro:generateContent?key={GEMINI_KEY}"
-            response = requests.post(url, headers=headers, json=payload_text)
-        
-    if response.status_code != 200:
+        print("Google Error Code:", response.status_code)
+        print("Google Error Message:", response.text)
         return "Error", "Error"
-
+        
     try:
         clean_text = response.json()['candidates'][0]['content']['parts'][0]['text']
     except:
