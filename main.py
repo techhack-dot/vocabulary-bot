@@ -7,12 +7,13 @@ GEMINI_KEY = os.environ["GEMINI_API_KEY"]
 WHATSAPP_TOKEN = os.environ["WHATSAPP_TOKEN"]
 PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
-TEMPLATE_NAME = "daily_vocab"
+# UPDATED TEMPLATE NAME
+TEMPLATE_NAME = "daily_vocabulary"
 
-# 1. ASK GOOGLE (Direct API Call - No Library Needed)
+# 1. ASK GOOGLE (Direct API Call)
 def get_content():
-    # We use the official V1 URL which is stable
-   url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_KEY}"
+    # USING GEMINI 2.0 (Newer Model)
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_KEY}"
     
     headers = {"Content-Type": "application/json"}
     
@@ -24,10 +25,10 @@ def get_content():
     }
     
     response = requests.post(url, headers=headers, json=payload_text)
-    # If this fails, print why
+    
     if response.status_code != 200:
         print("Google Error:", response.text)
-        return "Error getting words", "Error"
+        return "Error", "Error"
         
     clean_text = response.json()['candidates'][0]['content']['parts'][0]['text']
 
@@ -97,7 +98,7 @@ if __name__ == "__main__":
     print("1. Asking Google...")
     text_data, audio_data = get_content()
     
-    if text_data != "Error getting words":
+    if text_data != "Error":
         print("2. Making Audio...")
         audio_file = create_audio(audio_data)
         
@@ -108,4 +109,4 @@ if __name__ == "__main__":
         send_whatsapp(media_id, text_data)
         print("Done!")
     else:
-        print("Failed to get words from Google.")
+        print("Failed to get words.")
