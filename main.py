@@ -9,14 +9,13 @@ PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
 TEMPLATE_NAME = "daily_vocabulary"
 
-# 1. ASK GOOGLE (Direct API Call)
+# 1. ASK GOOGLE (Standard V1 API - Most Stable)
 def get_content():
-    # USING GEMINI 2.0
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_KEY}"
+    # We use 'v1' (Stable) instead of 'v1beta'
+    url = f"https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
     
     headers = {"Content-Type": "application/json"}
     
-    # Prompt for written text
     payload_text = {
         "contents": [{
             "parts": [{"text": "Teach me 5 useful English words. Format as a numbered list: Word - Meaning - Sentence. No bold text."}]
@@ -25,20 +24,34 @@ def get_content():
     
     response = requests.post(url, headers=headers, json=payload_text)
     
+    # Error Handling
     if response.status_code != 200:
         print("Google Error:", response.text)
-        return "Error", "Error"
+        # If 1.5 fails, try the generic 'gemini-pro' as backup
+        if response.status_code == 404:
+            print("Retrying with Gemini Pro...")
+            url = f"https://generativelanguage.googleapis.com/v1/models/gemini-pro:generateContent?key={GEMINI_KEY}"
+            response = requests.post(url, headers=headers, json=payload_text)
         
-    clean_text = response.json()['candidates'][0]['content']['parts'][0]['text']
+    if response.status_code != 200:
+        return "Error", "Error"
 
-    # Prompt for audio script
+    try:
+        clean_text = response.json()['candidates'][0]['content']['parts'][0]['text']
+    except:
+        return "Error Parsing", "Error"
+
+    # Audio Script
     payload_audio = {
         "contents": [{
             "parts": [{"text": f"Read this list slowly for a student: {clean_text}"}]
         }]
     }
     response_audio = requests.post(url, headers=headers, json=payload_audio)
-    audio_script = response_audio.json()['candidates'][0]['content']['parts'][0]['text']
+    try:
+        audio_script = response_audio.json()['candidates'][0]['content']['parts'][0]['text']
+    except:
+        audio_script = clean_text
     
     return clean_text, audio_script
 
@@ -60,10 +73,14 @@ def upload_media(filename):
     }
     response = requests.post(url, headers=headers, files=files)
     print("Upload Status:", response.json())
-    return response.json()['id']
+    return response.json().get('id')
 
 # 4. SEND MESSAGE
 def send_whatsapp(media_id, message_text):
+    if not media_id:
+        print("Upload failed, cannot send.")
+        return
+
     url = f"https://graph.facebook.com/v19.0/{PHONE_ID}/messages"
     headers = {
         "Authorization": f"Bearer {WHATSAPP_TOKEN}",
