@@ -13,7 +13,7 @@ TEMPLATE_NAME = "daily_vocab" # Must match your template name
 # 1. ASK THE AI FOR WORDS
 def get_content():
     genai.configure(api_key=GEMINI_KEY)
-    model = genai.GenerativeModel("gemini-1.5-flash")
+    model = genai.GenerativeModel("gemini-pro")
     
     # Prompt for the written text
     text_prompt = """
