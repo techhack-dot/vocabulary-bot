@@ -12,7 +12,7 @@ TEMPLATE_NAME = "daily_vocab"
 # 1. ASK GOOGLE (Direct API Call - No Library Needed)
 def get_content():
     # We use the official V1 URL which is stable
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
+   url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_KEY}"
     
     headers = {"Content-Type": "application/json"}
     
