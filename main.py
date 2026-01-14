@@ -3,7 +3,7 @@ import requests
 from gtts import gTTS
 
 # --- LOAD SECRETS ---
-HF_API_KEY = os.environ["HF_API_KEY"] # NEW SECRET
+HF_API_KEY = os.environ['HF_API_KEY'] # NEW SECRET
 WHATSAPP_TOKEN = os.environ["WHATSAPP_TOKEN"]
 PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
