@@ -1,48 +1,45 @@
 import os
 import requests
 from gtts import gTTS
+import sys
 
 # --- LOAD SECRETS ---
-HF_API_KEY = os.environ["HF_API_KEY"] # NEW SECRET
+# CORRECTED: This now looks for the secret you saved as HF_API_KEY
+HF_API_KEY = os.environ["HF_API_KEY"].strip() 
 WHATSAPP_TOKEN = os.environ["WHATSAPP_TOKEN"]
 PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
 
 # --- HUGGING FACE SETUP ---
-# Using a fast, free text generation model from Hugging Face
 HF_URL = "https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.2" 
 
 def get_content():
     headers = {"Authorization": f"Bearer {HF_API_KEY}"}
     
-    # Prompt for written text
     prompt = """
     Teach me 5 useful English words. Format as a numbered list: Word - Meaning - Sentence. Do not use bold text.
     """
-    
     payload = {"inputs": prompt}
     
     try:
         response = requests.post(HF_URL, headers=headers, json=payload)
-        response.raise_for_status()
+        response.raise_for_status() # Check for network errors
         
-        # Hugging Face returns a list, we take the first result's generated text
         result = response.json()
-        clean_text = result[0]['generated_text']
-        
-        # For the audio script, we use the same text for simplicity
-        audio_script = clean_text 
-        
-        print("✅ Hugging Face Success!")
-        return clean_text, audio_script
-        
+        if result and isinstance(result, list) and 'generated_text' in result[0]:
+            clean_text = result[0]['generated_text']
+            print("✅ Hugging Face Success!")
+            return clean_text, clean_text
+        else:
+            print(f"❌ Hugging Face returned unexpected data: {result}")
+            raise Exception("Unexpected response format")
+            
     except Exception as e:
-        print(f"❌ Hugging Face Connection Error: {e}")
-        # Fallback to Backup Lesson if Hugging Face fails
+        print(f"❌ AI Connection Error: {e}")
+        # Fallback to Backup Lesson
         backup = "1. Resilience - Ability to recover.\n2. Serendipity - Happy accident."
         return backup, backup
 
-# --- AUDIO & WHATSAPP (Using the Direct Send Method from before) ---
 def create_audio(script):
     tts = gTTS(text=script, lang='en', slow=False) 
     filename = "lesson.mp3"
@@ -82,7 +79,13 @@ def send_direct_messages(media_id, message_text):
 
 if __name__ == "__main__":
     text_data, audio_data = get_content()
-    audio_file = create_audio(audio_data)
-    media_id = upload_media(audio_file)
-    send_direct_messages(media_id, text_data)
-    print("Done!")
+    
+    # Check if we got valid data (either from AI or Backup)
+    if text_data != "Error":
+        audio_file = create_audio(audio_data)
+        media_id = upload_media(audio_file)
+        send_direct_messages(media_id, text_data)
+        print("Done!")
+    else:
+        print("🚨 FINAL FAIL: AI could not generate content.")
+        sys.exit(1)
