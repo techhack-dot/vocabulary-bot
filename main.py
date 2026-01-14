@@ -11,7 +11,7 @@ TO_NUMBER = os.environ["RECIPIENT_NUMBER"]
 
 # --- HUGGING FACE CHAT SETUP ---
 # Using Mistral 7B chat endpoint, which is more stable than the old text inference endpoint
-HF_URL = "https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.2" 
+HF_URL = "https://api-inference.huggingface.co/models/HuggingFaceH4/zephyr-7b-beta"
 
 def get_content():
     headers = {"Authorization": f"Bearer {HF_API_KEY}"}
