@@ -4,38 +4,46 @@ from gtts import gTTS
 import sys
 
 # --- LOAD SECRETS ---
-# CORRECTED: This now looks for the secret you saved as HF_API_KEY
-HF_API_KEY = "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" 
+HF_API_KEY = os.environ["HF_API_KEY"].strip() # Use HF_API_KEY as saved in secrets
 WHATSAPP_TOKEN = os.environ["WHATSAPP_TOKEN"]
 PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
 
-# --- HUGGING FACE SETUP ---
-HF_URL = "https://api-inference.huggingface.co/models/facebook/bart-large-cnn"
+# --- HUGGING FACE CHAT SETUP ---
+# Using Mistral 7B chat endpoint, which is more stable than the old text inference endpoint
+HF_URL = "https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.2" 
+
 def get_content():
     headers = {"Authorization": f"Bearer {HF_API_KEY}"}
     
-    prompt = """
-    Teach me 5 useful English words. Format as a numbered list: Word - Meaning - Sentence. Do not use bold text.
-    """
-    payload = {"inputs": prompt}
+    prompt = """Teach me 5 useful English words. Format as a numbered list: Word - Meaning - Sentence. Do not use bold text."""
+    
+    payload = {
+        "inputs": prompt,
+        "parameters": {
+            "max_new_tokens": 500,
+            "temperature": 0.7
+        }
+    }
     
     try:
         response = requests.post(HF_URL, headers=headers, json=payload)
-        response.raise_for_status() # Check for network errors
+        response.raise_for_status()
         
         result = response.json()
         if result and isinstance(result, list) and 'generated_text' in result[0]:
-            clean_text = result[0]['generated_text']
-            print("✅ Hugging Face Success!")
-            return clean_text, clean_text
+            clean_text = result[0]['generated_text'].strip()
+            print("✅ Hugging Face Chat Success!")
+            
+            # For audio, we pass the clean text to gTTS
+            return clean_text, clean_text 
         else:
-            print(f"❌ Hugging Face returned unexpected data: {result}")
-            raise Exception("Unexpected response format")
+            print(f"❌ HF returned unexpected format: {result}")
+            raise Exception("Format Error")
             
     except Exception as e:
         print(f"❌ AI Connection Error: {e}")
-        # Fallback to Backup Lesson
+        # Fallback
         backup = "1. Resilience - Ability to recover.\n2. Serendipity - Happy accident."
         return backup, backup
 
@@ -65,13 +73,11 @@ def send_direct_messages(media_id, message_text):
     url = f"https://graph.facebook.com/v19.0/{PHONE_ID}/messages"
     headers = {"Authorization": f"Bearer {WHATSAPP_TOKEN}", "Content-Type": "application/json"}
 
-    # 1. SEND AUDIO
     if media_id:
         requests.post(url, headers=headers, json={
             "messaging_product": "whatsapp", "to": TO_NUMBER, "type": "audio", "audio": {"id": media_id}
         })
     
-    # 2. SEND TEXT
     requests.post(url, headers=headers, json={
         "messaging_product": "whatsapp", "to": TO_NUMBER, "type": "text", "text": {"body": message_text}
     })
@@ -79,12 +85,11 @@ def send_direct_messages(media_id, message_text):
 if __name__ == "__main__":
     text_data, audio_data = get_content()
     
-    # Check if we got valid data (either from AI or Backup)
     if text_data != "Error":
         audio_file = create_audio(audio_data)
         media_id = upload_media(audio_file)
         send_direct_messages(media_id, text_data)
         print("Done!")
     else:
-        print("🚨 FINAL FAIL: AI could not generate content.")
+        print("🚨 AI completely failed.")
         sys.exit(1)
