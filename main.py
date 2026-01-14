@@ -5,7 +5,7 @@ import sys
 
 # --- LOAD SECRETS ---
 # CORRECTED: This now looks for the secret you saved as HF_API_KEY
-HF_API_KEY = os.environ["HF_API_KEY"].strip() 
+HF_API_KEY = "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" 
 WHATSAPP_TOKEN = os.environ["WHATSAPP_TOKEN"]
 PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
