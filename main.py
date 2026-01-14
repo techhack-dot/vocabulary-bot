@@ -1,14 +1,20 @@
 import os
 import requests
 from gtts import gTTS
+import sys
 
 # --- LOAD SECRETS ---
-GEMINI_KEY = os.environ["GEMINI_API_KEY"]
+GEMINI_KEY = os.environ["GEMINI_API_KEY"].strip() # .strip() removes accidental spaces
 WHATSAPP_TOKEN = os.environ["WHATSAPP_TOKEN"]
 PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
 
 def get_content():
+    print(f"🔑 Testing API Key: {GEMINI_KEY[:5]}... (Checking for spaces)")
+    
+    # We use the standard stable 1.5 Flash model
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
+    
     headers = {"Content-Type": "application/json"}
     payload = {
         "contents": [{
@@ -16,47 +22,27 @@ def get_content():
         }]
     }
 
-    # --- STRATEGY 1: Try Gemini 2.0 (Newest) ---
-    print("🔄 Trying Model 1: Gemini 2.0...")
-    url1 = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_KEY}"
-    try:
-        response = requests.post(url1, headers=headers, json=payload)
-        if response.status_code == 200:
-            print("✅ Success with Gemini 2.0")
-            text = response.json()['candidates'][0]['content']['parts'][0]['text']
-            return text, text
-    except:
-        print("❌ Model 1 Failed.")
+    print("🔄 Connecting to Google...")
+    response = requests.post(url, headers=headers, json=payload)
+    
+    # --- STRICT ERROR CHECKING ---
+    if response.status_code != 200:
+        print("\n" + "="*30)
+        print(f"❌ CRITICAL GOOGLE ERROR: {response.status_code}")
+        print("👇 HERE IS THE EXACT REASON FROM GOOGLE:")
+        print(response.text) # This prints the full JSON error
+        print("="*30 + "\n")
+        
+        # STOP THE SCRIPT HERE. Do not send backup.
+        sys.exit(1) 
 
-    # --- STRATEGY 2: Try Gemini 1.5 (Standard Stable) ---
-    print("🔄 Trying Model 2: Gemini 1.5 Flash...")
-    # Note: Using 'v1' endpoint instead of 'v1beta' which is more stable for 1.5
-    url2 = f"https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
+    print("✅ Google Success!")
     try:
-        response = requests.post(url2, headers=headers, json=payload)
-        if response.status_code == 200:
-            print("✅ Success with Gemini 1.5")
-            text = response.json()['candidates'][0]['content']['parts'][0]['text']
-            return text, text
-    except:
-        print("❌ Model 2 Failed.")
-
-    # --- STRATEGY 3: Try Gemini Pro (Old Reliable) ---
-    print("🔄 Trying Model 3: Gemini Pro...")
-    url3 = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key={GEMINI_KEY}"
-    try:
-        response = requests.post(url3, headers=headers, json=payload)
-        if response.status_code == 200:
-            print("✅ Success with Gemini Pro")
-            text = response.json()['candidates'][0]['content']['parts'][0]['text']
-            return text, text
-    except:
-        print("❌ Model 3 Failed.")
-
-    # --- FAILURE: Use Backup ---
-    print("⚠️ All AI Models failed. Using Backup.")
-    backup = "1. Resilience - Ability to recover.\n2. Serendipity - Happy accident."
-    return backup, backup
+        text = response.json()['candidates'][0]['content']['parts'][0]['text']
+        return text
+    except Exception as e:
+        print(f"❌ Error reading data: {e}")
+        sys.exit(1)
 
 def create_audio(script):
     tts = gTTS(text=script, lang='en', slow=False) 
@@ -72,41 +58,31 @@ def upload_media(filename):
         'type': (None, 'audio/mpeg'),
         'messaging_product': (None, 'whatsapp')
     }
-    try:
-        response = requests.post(url, headers=headers, files=files)
-        return response.json().get('id')
-    except:
+    response = requests.post(url, headers=headers, files=files)
+    if response.status_code != 200:
+        print(f"❌ WhatsApp Upload Error: {response.text}")
         return None
+    return response.json().get('id')
 
-def send_direct_messages(media_id, message_text):
+def send_direct_message(media_id, message_text):
     url = f"https://graph.facebook.com/v19.0/{PHONE_ID}/messages"
-    headers = {
-        "Authorization": f"Bearer {WHATSAPP_TOKEN}",
-        "Content-Type": "application/json"
-    }
+    headers = {"Authorization": f"Bearer {WHATSAPP_TOKEN}", "Content-Type": "application/json"}
 
-    # 1. SEND AUDIO
+    # Send Audio
     if media_id:
-        data_audio = {
-            "messaging_product": "whatsapp",
-            "to": TO_NUMBER,
-            "type": "audio",
-            "audio": {"id": media_id}
-        }
-        requests.post(url, headers=headers, json=data_audio)
-
-    # 2. SEND TEXT
-    data_text = {
-        "messaging_product": "whatsapp",
-        "to": TO_NUMBER,
-        "type": "text",
-        "text": {"body": message_text[:4000]}
-    }
-    requests.post(url, headers=headers, json=data_text)
+        requests.post(url, headers=headers, json={
+            "messaging_product": "whatsapp", "to": TO_NUMBER, "type": "audio", "audio": {"id": media_id}
+        })
+    
+    # Send Text
+    requests.post(url, headers=headers, json={
+        "messaging_product": "whatsapp", "to": TO_NUMBER, "type": "text", "text": {"body": message_text}
+    })
 
 if __name__ == "__main__":
-    text_data, audio_data = get_content()
-    audio_file = create_audio(audio_data)
+    content = get_content()
+    # If we get here, Google worked
+    audio_file = create_audio(content)
     media_id = upload_media(audio_file)
-    send_direct_messages(media_id, text_data)
+    send_direct_message(media_id, content)
     print("Done!")
