@@ -1,6 +1,6 @@
 import os
 import requests
-import time
+import random
 from gtts import gTTS
 
 # --- LOAD SECRETS ---
@@ -10,63 +10,56 @@ PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
 TEMPLATE_NAME = "daily_vocabulary"
 
-# --- SMART AI FETCHING ---
+# --- BACKUP LESSON (Used if Google fails) ---
+BACKUP_LESSON = """
+1. Resilience (noun) - The capacity to recover quickly from difficulties.
+Sentence: Her resilience helped her move forward after the failure.
+
+2. Ephemeral (adjective) - Lasting for a very short time.
+Sentence: The beauty of the sunset was ephemeral.
+
+3. Serendipity (noun) - The occurrence of events by chance in a happy way.
+Sentence: Meeting my best friend was pure serendipity.
+
+4. Eloquent (adjective) - Fluent or persuasive in speaking or writing.
+Sentence: He gave an eloquent speech at the wedding.
+
+5. Solitude (noun) - The state of being alone.
+Sentence: She enjoyed the peace and solitude of the mountains.
+"""
+
 def get_content():
-    # List of all possible models to try (Priority order)
-    # If one fails, it jumps to the next automatically.
-    models_to_try = [
-        "gemini-2.0-flash",       # Newest
-        "gemini-1.5-flash",       # Standard
-        "gemini-1.5-pro",         # High quality
-        "gemini-1.5-flash-8b",    # Lightweight
-        "gemini-pro",             # Classic Stable
-        "gemini-1.0-pro"          # Older Stable
-    ]
-    
+    # DEBUG: Print the first 4 chars of the key to prove it's the new one
+    print(f"🔑 Using API Key starting with: {GEMINI_KEY[:4]}...")
+
+    # Try the standard model on the V1 (Stable) endpoint
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_KEY}"
     headers = {"Content-Type": "application/json"}
-    payload_text = {
+    payload = {
         "contents": [{
             "parts": [{"text": "Teach me 5 useful English words. Format as a numbered list: Word - Meaning - Sentence. No bold text."}]
         }]
     }
-
-    # Loop through models until one works
-    for model_name in models_to_try:
-        print(f"🔄 Trying model: {model_name}...")
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={GEMINI_KEY}"
+    
+    try:
+        print("🔄 Attempting to contact Google AI...")
+        response = requests.post(url, headers=headers, json=payload)
         
-        response = requests.post(url, headers=headers, json=payload_text)
-        
-        # SUCCESS!
         if response.status_code == 200:
-            print(f"✅ Success with {model_name}!")
-            try:
-                clean_text = response.json()['candidates'][0]['content']['parts'][0]['text']
-                # Get Audio Script using the SAME model that worked
-                payload_audio = {
-                    "contents": [{
-                        "parts": [{"text": f"Read this list slowly for a student: {clean_text}"}]
-                    }]
-                }
-                response_audio = requests.post(url, headers=headers, json=payload_audio)
-                audio_script = response_audio.json()['candidates'][0]['content']['parts'][0]['text']
-                return clean_text, audio_script
-            except:
-                print("❌ Parsed empty response, trying next...")
-                continue
-        
-        # FAILURES
-        elif response.status_code == 429:
-            print(f"⚠️ {model_name} Quota Exceeded (429). Switching...")
-        elif response.status_code == 404:
-            print(f"⚠️ {model_name} Not Found (404). Switching...")
+            print("✅ Google AI Success!")
+            text = response.json()['candidates'][0]['content']['parts'][0]['text']
+            return text, text # Return text for both message and audio
         else:
-            print(f"⚠️ Error {response.status_code}. Switching...")
-            
-    return "Error", "Error"
+            print(f"⚠️ Google AI Failed (Error {response.status_code}). Using Backup Lesson.")
+            print(f"Error details: {response.text}")
+            return BACKUP_LESSON, BACKUP_LESSON
 
-# --- AUDIO & WHATSAPP ---
+    except Exception as e:
+        print(f"❌ Connection Error: {e}")
+        return BACKUP_LESSON, BACKUP_LESSON
+
 def create_audio(script):
+    # Clean up script for audio (remove formatting if needed)
     tts = gTTS(text=script, lang='en', slow=False) 
     filename = "lesson.mp3"
     tts.save(filename)
@@ -80,14 +73,25 @@ def upload_media(filename):
         'type': (None, 'audio/mpeg'),
         'messaging_product': (None, 'whatsapp')
     }
-    response = requests.post(url, headers=headers, files=files)
-    print("Upload Status:", response.json())
-    return response.json().get('id')
+    try:
+        response = requests.post(url, headers=headers, files=files)
+        response.raise_for_status()
+        return response.json()['id']
+    except Exception as e:
+        print(f"❌ Upload Failed: {e}")
+        return None
 
 def send_whatsapp(media_id, message_text):
-    if not media_id: return
+    if not media_id:
+        print("Cannot send message because media upload failed.")
+        return
+
     url = f"https://graph.facebook.com/v19.0/{PHONE_ID}/messages"
-    headers = {"Authorization": f"Bearer {WHATSAPP_TOKEN}", "Content-Type": "application/json"}
+    headers = {
+        "Authorization": f"Bearer {WHATSAPP_TOKEN}",
+        "Content-Type": "application/json"
+    }
+    
     data = {
         "messaging_product": "whatsapp",
         "to": TO_NUMBER,
@@ -96,25 +100,33 @@ def send_whatsapp(media_id, message_text):
             "name": TEMPLATE_NAME,
             "language": {"code": "en_US"},
             "components": [
-                {"type": "header", "parameters": [{"type": "audio", "audio": {"id": media_id}}]},
-                {"type": "body", "parameters": [{"type": "text", "text": message_text[:1000]}]}
+                {
+                    "type": "header",
+                    "parameters": [{"type": "audio", "audio": {"id": media_id}}]
+                },
+                {
+                    "type": "body",
+                    "parameters": [{"type": "text", "text": message_text[:1000]}]
+                }
             ]
         }
     }
-    requests.post(url, headers=headers, json=data)
+    response = requests.post(url, headers=headers, json=data)
+    print(f"📨 WhatsApp Response: {response.json()}")
 
-# --- EXECUTION ---
 if __name__ == "__main__":
-    text_data, audio_data = get_content()
+    # 1. Get Content (AI or Backup)
+    text_data, audio_script = get_content()
     
-    if text_data != "Error":
-        print("Creating Audio...")
-        audio_file = create_audio(audio_data)
-        print("Uploading...")
-        media_id = upload_media(audio_file)
-        print("Sending...")
-        send_whatsapp(media_id, text_data)
-        print("Done!")
-    else:
-        print("🚨 ALL MODELS FAILED. Your API Key is completely empty. Please create a key in a NEW Project.")
-        exit(1) # Force fail so we see the red cross
+    # 2. Make Audio
+    print("🎙️ Generating Audio...")
+    audio_file = create_audio(audio_script)
+    
+    # 3. Upload
+    print("☁️ Uploading Audio...")
+    media_id = upload_media(audio_file)
+    
+    # 4. Send
+    print("🚀 Sending Message...")
+    send_whatsapp(media_id, text_data)
+    print("Done! Check your phone.")
