@@ -11,8 +11,7 @@ PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
 
 # --- HUGGING FACE SETUP ---
-HF_URL = "https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.1"
-
+HF_URL = "https://api-inference.huggingface.co/models/gpt2"
 def get_content():
     headers = {"Authorization": f"Bearer {HF_API_KEY}"}
     
