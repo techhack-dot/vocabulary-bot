@@ -8,7 +8,7 @@ GEMINI_KEY = os.environ["GEMINI_API_KEY"]
 WHATSAPP_TOKEN = os.environ["WHATSAPP_TOKEN"]
 PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
-TEMPLATE_NAME = "daily_vocabulary"
+TEMPLATE_NAME = "vocab_v2"
 
 # --- BACKUP LESSON (Used if Google fails) ---
 BACKUP_LESSON = """
