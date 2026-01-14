@@ -13,7 +13,7 @@ def get_content():
     print(f"🔑 Testing API Key: {GEMINI_KEY[:5]}... (Checking for spaces)")
     
     # We use the standard stable 1.5 Flash model
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key={GEMINI_KEY}"
     
     headers = {"Content-Type": "application/json"}
     payload = {
