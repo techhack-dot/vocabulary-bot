@@ -4,7 +4,7 @@ from gtts import gTTS
 import sys
 
 # --- LOAD SECRETS ---
-HF_API_KEY = os.environ["HF_API_KEY"].strip() # Use HF_API_KEY as saved in secrets
+HF_API_KEY ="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"
 WHATSAPP_TOKEN = os.environ["WHATSAPP_TOKEN"]
 PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
