@@ -1,49 +1,48 @@
 import os
 import requests
 from gtts import gTTS
-import sys
 
 # --- LOAD SECRETS ---
-GEMINI_KEY = os.environ["GEMINI_API_KEY"].strip() # .strip() removes accidental spaces
+HF_API_KEY = os.environ["HF_API_KEY"] # NEW SECRET
 WHATSAPP_TOKEN = os.environ["WHATSAPP_TOKEN"]
 PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
 
+# --- HUGGING FACE SETUP ---
+# Using a fast, free text generation model from Hugging Face
+HF_URL = "https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.2" 
+
 def get_content():
-    print(f"🔑 Testing API Key: {GEMINI_KEY[:5]}... (Checking for spaces)")
+    headers = {"Authorization": f"Bearer {HF_API_KEY}"}
     
-    # We use the standard stable 1.5 Flash model
-    url = f"https://generativelanguage.googleapis.com/v1/models/gemini-pro:generateContent?key={GEMINI_KEY}"
+    # Prompt for written text
+    prompt = """
+    Teach me 5 useful English words. Format as a numbered list: Word - Meaning - Sentence. Do not use bold text.
+    """
     
-    headers = {"Content-Type": "application/json"}
-    payload = {
-        "contents": [{
-            "parts": [{"text": "Teach me 5 useful English words. Format as a numbered list: Word - Meaning - Sentence."}]
-        }]
-    }
-
-    print("🔄 Connecting to Google...")
-    response = requests.post(url, headers=headers, json=payload)
+    payload = {"inputs": prompt}
     
-    # --- STRICT ERROR CHECKING ---
-    if response.status_code != 200:
-        print("\n" + "="*30)
-        print(f"❌ CRITICAL GOOGLE ERROR: {response.status_code}")
-        print("👇 HERE IS THE EXACT REASON FROM GOOGLE:")
-        print(response.text) # This prints the full JSON error
-        print("="*30 + "\n")
-        
-        # STOP THE SCRIPT HERE. Do not send backup.
-        sys.exit(1) 
-
-    print("✅ Google Success!")
     try:
-        text = response.json()['candidates'][0]['content']['parts'][0]['text']
-        return text
+        response = requests.post(HF_URL, headers=headers, json=payload)
+        response.raise_for_status()
+        
+        # Hugging Face returns a list, we take the first result's generated text
+        result = response.json()
+        clean_text = result[0]['generated_text']
+        
+        # For the audio script, we use the same text for simplicity
+        audio_script = clean_text 
+        
+        print("✅ Hugging Face Success!")
+        return clean_text, audio_script
+        
     except Exception as e:
-        print(f"❌ Error reading data: {e}")
-        sys.exit(1)
+        print(f"❌ Hugging Face Connection Error: {e}")
+        # Fallback to Backup Lesson if Hugging Face fails
+        backup = "1. Resilience - Ability to recover.\n2. Serendipity - Happy accident."
+        return backup, backup
 
+# --- AUDIO & WHATSAPP (Using the Direct Send Method from before) ---
 def create_audio(script):
     tts = gTTS(text=script, lang='en', slow=False) 
     filename = "lesson.mp3"
@@ -58,31 +57,32 @@ def upload_media(filename):
         'type': (None, 'audio/mpeg'),
         'messaging_product': (None, 'whatsapp')
     }
-    response = requests.post(url, headers=headers, files=files)
-    if response.status_code != 200:
-        print(f"❌ WhatsApp Upload Error: {response.text}")
+    try:
+        response = requests.post(url, headers=headers, files=files)
+        response.raise_for_status()
+        return response.json()['id']
+    except Exception as e:
+        print(f"❌ WhatsApp Upload Error: {e}")
         return None
-    return response.json().get('id')
 
-def send_direct_message(media_id, message_text):
+def send_direct_messages(media_id, message_text):
     url = f"https://graph.facebook.com/v19.0/{PHONE_ID}/messages"
     headers = {"Authorization": f"Bearer {WHATSAPP_TOKEN}", "Content-Type": "application/json"}
 
-    # Send Audio
+    # 1. SEND AUDIO
     if media_id:
         requests.post(url, headers=headers, json={
             "messaging_product": "whatsapp", "to": TO_NUMBER, "type": "audio", "audio": {"id": media_id}
         })
     
-    # Send Text
+    # 2. SEND TEXT
     requests.post(url, headers=headers, json={
         "messaging_product": "whatsapp", "to": TO_NUMBER, "type": "text", "text": {"body": message_text}
     })
 
 if __name__ == "__main__":
-    content = get_content()
-    # If we get here, Google worked
-    audio_file = create_audio(content)
+    text_data, audio_data = get_content()
+    audio_file = create_audio(audio_data)
     media_id = upload_media(audio_file)
-    send_direct_message(media_id, content)
+    send_direct_messages(media_id, text_data)
     print("Done!")
