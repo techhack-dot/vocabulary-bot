@@ -1,51 +1,40 @@
 import os
 import requests
 from gtts import gTTS
-import sys
+import urllib.parse
 
-# --- LOAD SECRETS ---
-HF_API_KEY ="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"
+# --- CONFIGURATION ---
+# NOTICE: We do NOT need an AI Key anymore! Just WhatsApp.
 WHATSAPP_TOKEN = os.environ["WHATSAPP_TOKEN"]
 PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
 
-# --- HUGGING FACE CHAT SETUP ---
-# Using Mistral 7B chat endpoint, which is more stable than the old text inference endpoint
-HF_URL = "https://api-inference.huggingface.co/models/HuggingFaceH4/zephyr-7b-beta"
-
 def get_content():
-    headers = {"Authorization": f"Bearer {HF_API_KEY}"}
+    print("🤖 Asking Pollinations AI (Powered by GPT)...")
     
-    prompt = """Teach me 5 useful English words. Format as a numbered list: Word - Meaning - Sentence. Do not use bold text."""
+    # The Prompt
+    prompt = "Teach me 5 useful English words. Format as a numbered list: Word - Meaning - Sentence. Do not use bold text."
     
-    payload = {
-        "inputs": prompt,
-        "parameters": {
-            "max_new_tokens": 500,
-            "temperature": 0.7
-        }
-    }
+    # Encode the prompt for the URL (Turns spaces into %20, etc.)
+    encoded_prompt = urllib.parse.quote(prompt)
+    
+    # The Magic URL - No Key Needed
+    url = f"https://text.pollinations.ai/{encoded_prompt}"
     
     try:
-        response = requests.post(HF_URL, headers=headers, json=payload)
-        response.raise_for_status()
+        response = requests.get(url)
         
-        result = response.json()
-        if result and isinstance(result, list) and 'generated_text' in result[0]:
-            clean_text = result[0]['generated_text'].strip()
-            print("✅ Hugging Face Chat Success!")
-            
-            # For audio, we pass the clean text to gTTS
-            return clean_text, clean_text 
+        if response.status_code == 200:
+            text = response.text
+            print("✅ AI Success!")
+            return text, text
         else:
-            print(f"❌ HF returned unexpected format: {result}")
-            raise Exception("Format Error")
+            print(f"❌ Pollinations Error: {response.status_code}")
+            raise Exception("AI Error")
             
     except Exception as e:
-        print(f"❌ AI Connection Error: {e}")
-        # Fallback
-        backup = "1. Resilience - Ability to recover.\n2. Serendipity - Happy accident."
-        return backup, backup
+        print(f"❌ Connection Error: {e}")
+        return "1. Resilience - Ability to recover.\n2. Serendipity - Happy accident.", "Backup"
 
 def create_audio(script):
     tts = gTTS(text=script, lang='en', slow=False) 
@@ -63,33 +52,44 @@ def upload_media(filename):
     }
     try:
         response = requests.post(url, headers=headers, files=files)
-        response.raise_for_status()
+        # Check if upload actually worked
+        if response.status_code != 200:
+            print(f"❌ WhatsApp Upload Error: {response.text}")
+            return None
         return response.json()['id']
     except Exception as e:
-        print(f"❌ WhatsApp Upload Error: {e}")
+        print(f"❌ WhatsApp Upload Connection Error: {e}")
         return None
 
 def send_direct_messages(media_id, message_text):
     url = f"https://graph.facebook.com/v19.0/{PHONE_ID}/messages"
     headers = {"Authorization": f"Bearer {WHATSAPP_TOKEN}", "Content-Type": "application/json"}
 
+    # 1. SEND AUDIO
     if media_id:
+        print("📤 Sending Audio...")
         requests.post(url, headers=headers, json={
             "messaging_product": "whatsapp", "to": TO_NUMBER, "type": "audio", "audio": {"id": media_id}
         })
     
+    # 2. SEND TEXT
+    print("📤 Sending Text...")
     requests.post(url, headers=headers, json={
         "messaging_product": "whatsapp", "to": TO_NUMBER, "type": "text", "text": {"body": message_text}
     })
 
 if __name__ == "__main__":
+    # 1. Get automated content
     text_data, audio_data = get_content()
     
-    if text_data != "Error":
-        audio_file = create_audio(audio_data)
-        media_id = upload_media(audio_file)
-        send_direct_messages(media_id, text_data)
-        print("Done!")
-    else:
-        print("🚨 AI completely failed.")
-        sys.exit(1)
+    # 2. Create MP3
+    print("🎙️ Generating Voice...")
+    audio_file = create_audio(audio_data)
+    
+    # 3. Upload to WhatsApp
+    print("☁️ Uploading...")
+    media_id = upload_media(audio_file)
+    
+    # 4. Send
+    send_direct_messages(media_id, text_data)
+    print("✅ Done! Check your phone.")
