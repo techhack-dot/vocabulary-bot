@@ -15,8 +15,8 @@ TEMPLATE_LANG = "en_US"
 
 def get_content():
     print("🤖 Asking Pollinations AI...")
-    # We ask for a nicely formatted list
-    prompt = "Teach me 3 useful English words. Format as: Word - Meaning - Sentence."
+    # Ask for a short, punchy list
+    prompt = "Teach me 3 English words. Format: Word: Meaning."
     encoded_prompt = urllib.parse.quote(prompt)
     url = f"https://text.pollinations.ai/{encoded_prompt}"
     
@@ -26,7 +26,7 @@ def get_content():
             return response.text, response.text
     except:
         pass
-    return "Resilience: Ability to recover.", "Backup"
+    return "1. Resilience: Ability to recover. 2. Serendipity: Happy accident.", "Backup"
 
 def create_audio(script):
     tts = gTTS(text=script, lang='en', slow=False) 
@@ -48,17 +48,20 @@ def upload_media(filename):
     except:
         return None
 
-def send_daily_routine(media_id, full_text_content):
+def send_daily_routine(media_id, message_text):
     url = f"https://graph.facebook.com/v19.0/{PHONE_ID}/messages"
     headers = {
         "Authorization": f"Bearer {WHATSAPP_TOKEN}",
         "Content-Type": "application/json"
     }
     
-    # 1. SEND TEMPLATE (THE DOOR OPENER)
-    # We send VERY SIMPLE text here just to open the 24-hour window.
-    # We do NOT put the full list here to avoid formatting errors.
-    print("1. Sending Door Opener Template...")
+    # 1. PREPARE TEXT FOR TEMPLATE
+    # WhatsApp Templates HATE "Enter" keys (\n). We must remove them.
+    # We replace "Enter" with " | " so it looks like a flat line.
+    flat_text = message_text.replace("\n", " | ").replace("*", "")
+    
+    # 2. SEND THE TEMPLATE (With the Words INSIDE)
+    print("📤 Sending Template with Words...")
     data_template = {
         "messaging_product": "whatsapp",
         "to": TO_NUMBER,
@@ -69,7 +72,7 @@ def send_daily_routine(media_id, full_text_content):
             "components": [
                 {
                     "type": "body",
-                    "parameters": [{"type": "text", "text": "Click to listen to today's words!"}]
+                    "parameters": [{"type": "text", "text": flat_text[:1000]}]
                 }
             ]
         }
@@ -77,28 +80,18 @@ def send_daily_routine(media_id, full_text_content):
     r1 = requests.post(url, headers=headers, json=data_template)
     print(f"Template Response: {r1.json()}")
 
-    # 2. SEND AUDIO (Direct Message)
-    # Now that the door is open, we can send the audio safely.
+    # 3. TRY SENDING AUDIO (Bonus)
+    # This will only arrive if you have replied recently.
     if media_id:
-        print("2. Sending Audio...")
+        print("📤 Attempting to send Audio...")
         data_audio = {
             "messaging_product": "whatsapp",
             "to": TO_NUMBER,
             "type": "audio",
             "audio": {"id": media_id}
         }
-        requests.post(url, headers=headers, json=data_audio)
-
-    # 3. SEND FULL TEXT (Direct Message)
-    # Now we send the nice list with new lines and formatting.
-    print("3. Sending Full Text List...")
-    data_text = {
-        "messaging_product": "whatsapp", 
-        "to": TO_NUMBER, 
-        "type": "text", 
-        "text": {"body": full_text_content}
-    }
-    requests.post(url, headers=headers, json=data_text)
+        r2 = requests.post(url, headers=headers, json=data_audio)
+        print(f"Audio Response: {r2.json()}")
 
 if __name__ == "__main__":
     text_data, audio_data = get_content()
