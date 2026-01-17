@@ -2,20 +2,21 @@ import os
 import requests
 from gtts import gTTS
 import urllib.parse
+import sys
 
 # --- CONFIGURATION ---
 WHATSAPP_TOKEN = os.environ["WHATSAPP_TOKEN"]
 PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
 
-# *** UPDATE THIS TO YOUR EXACT TEMPLATE NAME ***
-# (Check WhatsApp Manager to get the exact name, e.g., morning_vocab_final)
+# YOUR TEMPLATE NAME
 TEMPLATE_NAME = "morning_vocab_final" 
 TEMPLATE_LANG = "en_US"
 
 def get_content():
     print("🤖 Asking Pollinations AI...")
-    prompt = "Teach me 5 useful English words. Format as a numbered list: Word - Meaning - Sentence. Do not use bold text."
+    # I changed the prompt slightly to make it shorter and easier for the template
+    prompt = "Teach me 3 useful English words. Format as: Word: Meaning. Sentence."
     encoded_prompt = urllib.parse.quote(prompt)
     url = f"https://text.pollinations.ai/{encoded_prompt}"
     
@@ -25,7 +26,7 @@ def get_content():
             return response.text, response.text
     except:
         pass
-    return "1. Resilience - Ability to recover.", "Backup"
+    return "Resilience: Ability to recover. Serendipity: Happy accident.", "Backup"
 
 def create_audio(script):
     tts = gTTS(text=script, lang='en', slow=False) 
@@ -54,7 +55,10 @@ def send_daily_routine(media_id, message_text):
         "Content-Type": "application/json"
     }
     
-    # 1. SEND THE TEMPLATE (TEXT) - This opens the door
+    # 1. CLEAN THE TEXT (Remove NewLines for Template)
+    # Templates hate "\n" (Enter key). We replace it with "  " (Double space)
+    safe_text = message_text.replace("\n", "  ").replace("\r", " ")
+
     print("📤 Sending Template...")
     data_template = {
         "messaging_product": "whatsapp",
@@ -66,16 +70,23 @@ def send_daily_routine(media_id, message_text):
             "components": [
                 {
                     "type": "body",
-                    "parameters": [{"type": "text", "text": message_text[:1000]}]
+                    "parameters": [{"type": "text", "text": safe_text[:1000]}]
                 }
             ]
         }
     }
     r1 = requests.post(url, headers=headers, json=data_template)
     print(f"Template Response: {r1.json()}")
+    
+    # If Template fails (because of formatting), try sending Direct Text as backup
+    if "error" in r1.json():
+        print("⚠️ Template failed. Trying Direct Message...")
+        data_direct = {
+            "messaging_product": "whatsapp", "to": TO_NUMBER, "type": "text", "text": {"body": message_text}
+        }
+        requests.post(url, headers=headers, json=data_direct)
 
-    # 2. SEND THE AUDIO (Separately)
-    # Note: This might fail if the 24h window is strictly closed, but the text will arrive!
+    # 2. SEND THE AUDIO
     if media_id:
         print("📤 Sending Audio...")
         data_audio = {
