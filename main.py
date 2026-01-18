@@ -9,30 +9,29 @@ WHATSAPP_TOKEN = os.environ["WHATSAPP_TOKEN"]
 PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
 
-# USE THE TEMPLATE THAT WORKED BEFORE (The simple one)
-# If you deleted "morning_vocab_final", use any other active template name you have.
+# USE THE EXISTING TEMPLATE
 TEMPLATE_NAME = "morning_vocab_final" 
 TEMPLATE_LANG = "en_US"
 
 def get_content():
     print("🤖 Asking Pollinations AI...")
-    # Ask for 5 words
-    prompt = "Teach me 5 useful English words. Format as: Word: Meaning."
+    # Ask for 3 words formatted strictly
+    prompt = "Teach me 3 useful English words. Format: Word: Meaning."
     encoded_prompt = urllib.parse.quote(prompt)
     url = f"https://text.pollinations.ai/{encoded_prompt}"
     
     try:
         response = requests.get(url)
         if response.status_code == 200:
-            return response.text, response.text
+            return response.text
     except:
         pass
-    return "1. Resilience: Recover quickly.\n2. Serendipity: Happy accident.", "Backup"
+    return "Resilience: Ability to recover. Serendipity: Happy accident."
 
 def create_audio(script):
-    # Make the audio speak slowly and clearly
-    clean_script = script.replace("*", "").replace("\n", ". ")
-    tts = gTTS(text=f"Here are your 5 words. {clean_script}", lang='en', slow=False) 
+    # Make audio sound natural
+    clean_script = script.replace("\n", ". ")
+    tts = gTTS(text=f"Here is your daily lesson. {clean_script}", lang='en', slow=False) 
     filename = "lesson.mp3"
     tts.save(filename)
     return filename
@@ -51,17 +50,22 @@ def upload_media(filename):
     except:
         return None
 
-def send_daily_routine(media_id, full_text):
+def send_smart_message(media_id, raw_text):
     url = f"https://graph.facebook.com/v19.0/{PHONE_ID}/messages"
     headers = {
         "Authorization": f"Bearer {WHATSAPP_TOKEN}",
         "Content-Type": "application/json"
     }
     
-    # 1. SEND TEMPLATE (Door Opener)
-    # This just pings your phone to wake it up.
-    # It must be a template that requires NO parameters or just 1 text parameter.
-    print("1. Sending Door Opener...")
+    # 1. FORMAT THE TEXT FOR TEMPLATE
+    # Replace "Enter" keys with "  👉  " to make it readable but safe
+    safe_text = raw_text.replace("\n", "   👉   ").replace("*", "")
+    
+    # Add numbers if they are missing
+    if "1." not in safe_text:
+        safe_text = "1. " + safe_text
+
+    print("📤 Sending Template...")
     data_template = {
         "messaging_product": "whatsapp",
         "to": TO_NUMBER,
@@ -72,7 +76,7 @@ def send_daily_routine(media_id, full_text):
             "components": [
                 {
                     "type": "body",
-                    "parameters": [{"type": "text", "text": "Click for today's words!"}]
+                    "parameters": [{"type": "text", "text": safe_text[:1000]}]
                 }
             ]
         }
@@ -80,9 +84,8 @@ def send_daily_routine(media_id, full_text):
     r1 = requests.post(url, headers=headers, json=data_template)
     print(f"Template Status: {r1.json()}")
 
-    # 2. SEND AUDIO (Direct)
+    # 2. TRY SENDING AUDIO (Will work if you reply)
     if media_id:
-        print("2. Sending Audio...")
         data_audio = {
             "messaging_product": "whatsapp",
             "to": TO_NUMBER,
@@ -91,25 +94,19 @@ def send_daily_routine(media_id, full_text):
         }
         requests.post(url, headers=headers, json=data_audio)
 
-    # 3. SEND CLEAN LIST (Direct Text)
-    # Direct messages allow nicely formatted lists!
-    print("3. Sending Clean List...")
-    
-    # Add a bold header and emojis
-    formatted_msg = f"📚 *Daily Vocabulary* 📚\n\n{full_text}\n\nHappy Learning! 🚀"
-    
+    # 3. TRY SENDING VERTICAL LIST (Will work if you reply)
+    # This sends the "Pretty" version if the window is open
     data_text = {
-        "messaging_product": "whatsapp", 
-        "to": TO_NUMBER, 
-        "type": "text", 
-        "text": {"body": formatted_msg}
+        "messaging_product": "whatsapp",
+        "to": TO_NUMBER,
+        "type": "text",
+        "text": {"body": f"📚 *Daily List* 📚\n\n{raw_text}"}
     }
-    r3 = requests.post(url, headers=headers, json=data_text)
-    print(f"List Status: {r3.json()}")
+    requests.post(url, headers=headers, json=data_text)
 
 if __name__ == "__main__":
-    text_data, audio_data = get_content()
-    audio_file = create_audio(audio_data)
+    text_data = get_content()
+    audio_file = create_audio(text_data)
     media_id = upload_media(audio_file)
-    send_daily_routine(media_id, text_data)
+    send_smart_message(media_id, text_data)
     print("Done!")
