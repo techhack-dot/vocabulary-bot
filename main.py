@@ -67,8 +67,8 @@ def send_daily_routine(media_id, full_text):
         "to": TO_NUMBER,
         "type": "template",
         "template": {
-            "name": morning_vocab_final,
-            "language": {"code": en_US},
+            "name": TEMPLATE_NAME,
+            "language": {"code": TEMPLATE_LANG},
             "components": [
                 {
                     "type": "body",
