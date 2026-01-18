@@ -9,17 +9,15 @@ WHATSAPP_TOKEN = os.environ["WHATSAPP_TOKEN"]
 PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
 
-# USE THE EXISTING TEMPLATE
+# YOUR EXISTING TEMPLATE
 TEMPLATE_NAME = "morning_vocab_final" 
 TEMPLATE_LANG = "en_US"
 
 def get_content():
     print("🤖 Asking Pollinations AI...")
-    # Ask for 3 words formatted strictly
     prompt = "Teach me 3 useful English words. Format: Word: Meaning."
     encoded_prompt = urllib.parse.quote(prompt)
     url = f"https://text.pollinations.ai/{encoded_prompt}"
-    
     try:
         response = requests.get(url)
         if response.status_code == 200:
@@ -29,7 +27,6 @@ def get_content():
     return "Resilience: Ability to recover. Serendipity: Happy accident."
 
 def create_audio(script):
-    # Make audio sound natural
     clean_script = script.replace("\n", ". ")
     tts = gTTS(text=f"Here is your daily lesson. {clean_script}", lang='en', slow=False) 
     filename = "lesson.mp3"
@@ -50,22 +47,25 @@ def upload_media(filename):
     except:
         return None
 
-def send_smart_message(media_id, raw_text):
+def send_strict_message(media_id, raw_text):
     url = f"https://graph.facebook.com/v19.0/{PHONE_ID}/messages"
     headers = {
         "Authorization": f"Bearer {WHATSAPP_TOKEN}",
         "Content-Type": "application/json"
     }
     
-    # 1. FORMAT THE TEXT FOR TEMPLATE
-    # Replace "Enter" keys with "  👉  " to make it readable but safe
-    safe_text = raw_text.replace("\n", "   👉   ").replace("*", "")
+    # --- THE FIX: STRICT CLEANING ---
+    # 1. Replace New Lines with a simple dot
+    safe_text = raw_text.replace("\n", ". ")
+    # 2. Remove Asterisks (Bold doesn't work in variables)
+    safe_text = safe_text.replace("*", "")
+    # 3. CRITICAL: Remove extra spaces (The cause of your error)
+    while "  " in safe_text:
+        safe_text = safe_text.replace("  ", " ")
     
-    # Add numbers if they are missing
-    if "1." not in safe_text:
-        safe_text = "1. " + safe_text
+    print(f"Sending Clean Text: {safe_text}")
 
-    print("📤 Sending Template...")
+    # 1. SEND TEMPLATE
     data_template = {
         "messaging_product": "whatsapp",
         "to": TO_NUMBER,
@@ -82,9 +82,9 @@ def send_smart_message(media_id, raw_text):
         }
     }
     r1 = requests.post(url, headers=headers, json=data_template)
-    print(f"Template Status: {r1.json()}")
+    print(f"Template Response: {r1.json()}")
 
-    # 2. TRY SENDING AUDIO (Will work if you reply)
+    # 2. SEND AUDIO (Will arrive if you replied previously)
     if media_id:
         data_audio = {
             "messaging_product": "whatsapp",
@@ -94,19 +94,9 @@ def send_smart_message(media_id, raw_text):
         }
         requests.post(url, headers=headers, json=data_audio)
 
-    # 3. TRY SENDING VERTICAL LIST (Will work if you reply)
-    # This sends the "Pretty" version if the window is open
-    data_text = {
-        "messaging_product": "whatsapp",
-        "to": TO_NUMBER,
-        "type": "text",
-        "text": {"body": f"📚 *Daily List* 📚\n\n{raw_text}"}
-    }
-    requests.post(url, headers=headers, json=data_text)
-
 if __name__ == "__main__":
     text_data = get_content()
     audio_file = create_audio(text_data)
     media_id = upload_media(audio_file)
-    send_smart_message(media_id, text_data)
+    send_strict_message(media_id, text_data)
     print("Done!")
