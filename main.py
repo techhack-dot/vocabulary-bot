@@ -9,26 +9,44 @@ WHATSAPP_TOKEN = os.environ["WHATSAPP_TOKEN"]
 PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
 
-# YOUR TEMPLATE NAME
-TEMPLATE_NAME = "morning_vocab_final" 
+# *** MUST MATCH YOUR NEW 5-SLOT TEMPLATE NAME ***
+TEMPLATE_NAME = "vocab_list_5" 
 TEMPLATE_LANG = "en_US"
 
 def get_content():
     print("🤖 Asking Pollinations AI...")
-    # Ask for a short, punchy list
-    prompt = "Teach me 3 English words. Format: Word: Meaning."
+    # Ask for 5 words separated by |||
+    prompt = "Teach me 5 useful English words. Format exactly like this: Word: Meaning. Sentence ||| Word: Meaning. Sentence ||| Word: Meaning. Sentence ||| Word: Meaning. Sentence ||| Word: Meaning. Sentence"
     encoded_prompt = urllib.parse.quote(prompt)
     url = f"https://text.pollinations.ai/{encoded_prompt}"
     
     try:
         response = requests.get(url)
         if response.status_code == 200:
-            return response.text, response.text
+            full_text = response.text
+            parts = full_text.split("|||")
+            
+            # Ensure we have 5 parts. If AI gives less, we pad it with backups.
+            clean_parts = [p.strip() for p in parts if p.strip()]
+            while len(clean_parts) < 5:
+                clean_parts.append("Bonus Word: Study harder!")
+                
+            return clean_parts[:5] # Return exactly 5 items
+            
     except:
         pass
-    return "1. Resilience: Ability to recover. 2. Serendipity: Happy accident.", "Backup"
+        
+    return [
+        "Resilience: Ability to recover.", 
+        "Serendipity: Happy accident.", 
+        "Ephemeral: Short-lived.",
+        "Eloquent: Speaks well.",
+        "Solitude: Being alone."
+    ]
 
-def create_audio(script):
+def create_audio(word_list):
+    # Speak all 5 words
+    script = f"Here is your daily lesson. 1. {word_list[0]}. 2. {word_list[1]}. 3. {word_list[2]}. 4. {word_list[3]}. 5. {word_list[4]}."
     tts = gTTS(text=script, lang='en', slow=False) 
     filename = "lesson.mp3"
     tts.save(filename)
@@ -48,20 +66,14 @@ def upload_media(filename):
     except:
         return None
 
-def send_daily_routine(media_id, message_text):
+def send_formatted_template(media_id, word_list):
     url = f"https://graph.facebook.com/v19.0/{PHONE_ID}/messages"
     headers = {
         "Authorization": f"Bearer {WHATSAPP_TOKEN}",
         "Content-Type": "application/json"
     }
     
-    # 1. PREPARE TEXT FOR TEMPLATE
-    # WhatsApp Templates HATE "Enter" keys (\n). We must remove them.
-    # We replace "Enter" with " | " so it looks like a flat line.
-    flat_text = message_text.replace("\n", " | ").replace("*", "")
-    
-    # 2. SEND THE TEMPLATE (With the Words INSIDE)
-    print("📤 Sending Template with Words...")
+    print("📤 Sending 5-Word Template...")
     data_template = {
         "messaging_product": "whatsapp",
         "to": TO_NUMBER,
@@ -71,31 +83,29 @@ def send_daily_routine(media_id, message_text):
             "language": {"code": TEMPLATE_LANG},
             "components": [
                 {
+                    "type": "header", 
+                    "parameters": [{"type": "audio", "audio": {"id": media_id}}]
+                },
+                {
                     "type": "body",
-                    "parameters": [{"type": "text", "text": flat_text[:1000]}]
+                    "parameters": [
+                        # Fill all 5 holes
+                        {"type": "text", "text": word_list[0][:150]},
+                        {"type": "text", "text": word_list[1][:150]},
+                        {"type": "text", "text": word_list[2][:150]},
+                        {"type": "text", "text": word_list[3][:150]},
+                        {"type": "text", "text": word_list[4][:150]}
+                    ]
                 }
             ]
         }
     }
-    r1 = requests.post(url, headers=headers, json=data_template)
-    print(f"Template Response: {r1.json()}")
-
-    # 3. TRY SENDING AUDIO (Bonus)
-    # This will only arrive if you have replied recently.
-    if media_id:
-        print("📤 Attempting to send Audio...")
-        data_audio = {
-            "messaging_product": "whatsapp",
-            "to": TO_NUMBER,
-            "type": "audio",
-            "audio": {"id": media_id}
-        }
-        r2 = requests.post(url, headers=headers, json=data_audio)
-        print(f"Audio Response: {r2.json()}")
+    r = requests.post(url, headers=headers, json=data_template)
+    print(f"Response: {r.json()}")
 
 if __name__ == "__main__":
-    text_data, audio_data = get_content()
-    audio_file = create_audio(audio_data)
+    words_array = get_content()
+    audio_file = create_audio(words_array)
     media_id = upload_media(audio_file)
-    send_daily_routine(media_id, text_data)
+    send_formatted_template(media_id, words_array)
     print("Done!")
