@@ -2,21 +2,20 @@ import os
 import requests
 from gtts import gTTS
 import urllib.parse
-import sys
+import time
 
 # --- CONFIGURATION ---
 WHATSAPP_TOKEN = os.environ["WHATSAPP_TOKEN"]
 PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
 
-# *** MUST MATCH YOUR NEW TEMPLATE NAME ***
-TEMPLATE_NAME = "vocab_5_audio" 
+# *** MUST MATCH YOUR NEW TEXT-ONLY TEMPLATE ***
+TEMPLATE_NAME = "vocab_list_5" 
 TEMPLATE_LANG = "en_US"
 
 def get_content():
     print("🤖 Asking Pollinations AI...")
-    # Ask AI to separate words using "|||"
-    # This allows us to split them perfectly for the 5 slots
+    # Get 5 words separated by |||
     prompt = "Teach me 5 useful English words. Format exactly: Word - Meaning. ||| Word - Meaning. ||| Word - Meaning. ||| Word - Meaning. ||| Word - Meaning."
     encoded_prompt = urllib.parse.quote(prompt)
     url = f"https://text.pollinations.ai/{encoded_prompt}"
@@ -25,31 +24,18 @@ def get_content():
         response = requests.get(url)
         if response.status_code == 200:
             full_text = response.text
-            # Split the text by the separator
             parts = full_text.split("|||")
-            # Clean up extra spaces
             clean_parts = [p.strip() for p in parts if p.strip()]
-            
-            # If AI gave less than 5, fill the rest with backups
             while len(clean_parts) < 5:
-                clean_parts.append("Bonus: Review your old words!")
-                
-            return clean_parts[:5] # Return exactly 5 items
+                clean_parts.append("Bonus: Review your list!")
+            return clean_parts[:5]
     except:
         pass
     
-    # Backup list if AI fails
-    return [
-        "Resilience - Ability to recover.",
-        "Serendipity - Happy accident.",
-        "Ephemeral - Short-lived.",
-        "Eloquent - Speaks well.",
-        "Solitude - Being alone."
-    ]
+    return ["Resilience - Recover quickly.", "Serendipity - Happy accident.", "Ephemeral - Short-lived.", "Eloquent - Speaks well.", "Solitude - Being alone."]
 
 def create_audio(word_list):
-    # Create a script reading all 5 words
-    script = f"Good morning. 1. {word_list[0]}. 2. {word_list[1]}. 3. {word_list[2]}. 4. {word_list[3]}. 5. {word_list[4]}."
+    script = f"Here are your daily words. 1. {word_list[0]}. 2. {word_list[1]}. 3. {word_list[2]}. 4. {word_list[3]}. 5. {word_list[4]}."
     tts = gTTS(text=script, lang='en', slow=False) 
     filename = "lesson.mp3"
     tts.save(filename)
@@ -69,16 +55,15 @@ def upload_media(filename):
     except:
         return None
 
-def send_complex_template(media_id, word_list):
+def send_final_sequence(media_id, word_list):
     url = f"https://graph.facebook.com/v19.0/{PHONE_ID}/messages"
     headers = {
         "Authorization": f"Bearer {WHATSAPP_TOKEN}",
         "Content-Type": "application/json"
     }
     
-    print("📤 Sending 5-Word Audio Template...")
-    
-    # We construct the message with 1 Audio Header + 5 Body Text slots
+    # 1. SEND THE TEXT LIST (Template)
+    print("📤 Sending Text Template...")
     data_template = {
         "messaging_product": "whatsapp",
         "to": TO_NUMBER,
@@ -87,12 +72,6 @@ def send_complex_template(media_id, word_list):
             "name": TEMPLATE_NAME,
             "language": {"code": TEMPLATE_LANG},
             "components": [
-                # HEADER (The Audio)
-                {
-                    "type": "header", 
-                    "parameters": [{"type": "audio", "audio": {"id": media_id}}]
-                },
-                # BODY (The 5 Words)
                 {
                     "type": "body",
                     "parameters": [
@@ -106,17 +85,26 @@ def send_complex_template(media_id, word_list):
             ]
         }
     }
-    
-    r = requests.post(url, headers=headers, json=data_template)
-    print(f"Response: {r.json()}")
+    r1 = requests.post(url, headers=headers, json=data_template)
+    print(f"Template Status: {r1.json()}")
+
+    # 2. SEND THE AUDIO (Direct Message)
+    if media_id:
+        print("⏳ Waiting 2 seconds...")
+        time.sleep(2) # Wait for text to arrive first
+        print("📤 Sending Separate Audio...")
+        data_audio = {
+            "messaging_product": "whatsapp",
+            "to": TO_NUMBER,
+            "type": "audio",
+            "audio": {"id": media_id}
+        }
+        r2 = requests.post(url, headers=headers, json=data_audio)
+        print(f"Audio Status: {r2.json()}")
 
 if __name__ == "__main__":
     words_array = get_content()
     audio_file = create_audio(words_array)
     media_id = upload_media(audio_file)
-    
-    if media_id:
-        send_complex_template(media_id, words_array)
-        print("Done!")
-    else:
-        print("Error uploading audio. Check Token.")
+    send_final_sequence(media_id, words_array)
+    print("Done!")
