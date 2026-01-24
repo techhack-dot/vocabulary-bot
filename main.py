@@ -48,9 +48,6 @@ def get_content():
             while len(clean_parts) < 5:
                 clean_parts.append(f"Bonus: Learn more about {todays_topic}!")
             
-            # Add the topic name to the first word so you know the theme
-            clean_parts[0] = f"(Topic: {todays_topic}) " + clean_parts[0]
-            
             return clean_parts[:5]
     except:
         pass
