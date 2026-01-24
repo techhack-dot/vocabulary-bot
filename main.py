@@ -26,7 +26,7 @@ TOPICS = [
 def get_content():
     # 1. Pick a random topic
     todays_topic = random.choice(TOPICS)
-    print(f"🤖 Topic for today: {todays_topic}")
+    
     
     # 2. Add a random seed number so the AI never gives the exact same answer twice
     random_seed = random.randint(1, 10000)
