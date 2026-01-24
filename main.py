@@ -2,21 +2,38 @@ import os
 import requests
 from gtts import gTTS
 import urllib.parse
-import time
+import sys
+import random
 
 # --- CONFIGURATION ---
 WHATSAPP_TOKEN = os.environ["WHATSAPP_TOKEN"]
 PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
 
-# *** USING YOUR WORKING 5-SLOT TEMPLATE ***
+# TEMPLATE NAME (Keep your working one)
 TEMPLATE_NAME = "vocab_list_5" 
 TEMPLATE_LANG = "en_US"
 
+# --- RANDOM TOPIC GENERATOR ---
+TOPICS = [
+    "Nature and Environment", "Business and Leadership", "Deep Emotions", 
+    "Technology and Future", "Art and Creativity", "Travel and Adventure", 
+    "Science and Space", "History and Culture", "Food and Taste", 
+    "Philosophy and Wisdom", "Music and Sound", "Architecture",
+    "Psychology", "Mystery and Secrets", "War and Peace"
+]
+
 def get_content():
-    print("🤖 Asking Pollinations AI...")
-    # Request 5 words separated by ||| so we can split them perfectly
-    prompt = "Teach me 5 useful English words. Format exactly: Word - Meaning. ||| Word - Meaning. ||| Word - Meaning. ||| Word - Meaning. ||| Word - Meaning."
+    # 1. Pick a random topic
+    todays_topic = random.choice(TOPICS)
+    print(f"🤖 Topic for today: {todays_topic}")
+    
+    # 2. Add a random seed number so the AI never gives the exact same answer twice
+    random_seed = random.randint(1, 10000)
+
+    # 3. Construct the prompt with the Topic + Seed
+    prompt = f"Teach me 5 advanced English words related to '{todays_topic}'. Format exactly: Word - Meaning. ||| Word - Meaning. ||| Word - Meaning. ||| Word - Meaning. ||| Word - Meaning. (Seed: {random_seed})"
+    
     encoded_prompt = urllib.parse.quote(prompt)
     url = f"https://text.pollinations.ai/{encoded_prompt}"
     
@@ -24,20 +41,20 @@ def get_content():
         response = requests.get(url)
         if response.status_code == 200:
             full_text = response.text
-            # Split by the separator to get a list
             parts = full_text.split("|||")
-            # Clean up spaces
             clean_parts = [p.strip() for p in parts if p.strip()]
             
-            # Pad with backups if AI gives less than 5
+            # Ensure we have 5 parts
             while len(clean_parts) < 5:
-                clean_parts.append("Bonus: Review previous words!")
+                clean_parts.append(f"Bonus: Learn more about {todays_topic}!")
+            
+            # Add the topic name to the first word so you know the theme
+            clean_parts[0] = f"(Topic: {todays_topic}) " + clean_parts[0]
             
             return clean_parts[:5]
     except:
         pass
     
-    # Backup list
     return [
         "Resilience - Recover quickly.",
         "Serendipity - Happy accident.",
@@ -47,7 +64,7 @@ def get_content():
     ]
 
 def create_audio(word_list):
-    # Create a nice reading script
+    # Read the words
     script = f"Here are your daily words. 1. {word_list[0]}. 2. {word_list[1]}. 3. {word_list[2]}. 4. {word_list[3]}. 5. {word_list[4]}."
     tts = gTTS(text=script, lang='en', slow=False) 
     filename = "lesson.mp3"
@@ -75,8 +92,8 @@ def send_sequence(media_id, word_list):
         "Content-Type": "application/json"
     }
     
-    # 1. SEND THE 5-SLOT TEMPLATE
-    print("📤 Sending Text Template...")
+    # SEND THE 5-SLOT TEMPLATE
+    print("📤 Sending Template...")
     data_template = {
         "messaging_product": "whatsapp",
         "to": TO_NUMBER,
@@ -88,11 +105,11 @@ def send_sequence(media_id, word_list):
                 {
                     "type": "body",
                     "parameters": [
-                        {"type": "text", "text": word_list[0][:100]},
-                        {"type": "text", "text": word_list[1][:100]},
-                        {"type": "text", "text": word_list[2][:100]},
-                        {"type": "text", "text": word_list[3][:100]},
-                        {"type": "text", "text": word_list[4][:100]}
+                        {"type": "text", "text": word_list[0][:150]},
+                        {"type": "text", "text": word_list[1][:150]},
+                        {"type": "text", "text": word_list[2][:150]},
+                        {"type": "text", "text": word_list[3][:150]},
+                        {"type": "text", "text": word_list[4][:150]}
                     ]
                 }
             ]
@@ -100,24 +117,15 @@ def send_sequence(media_id, word_list):
     }
     requests.post(url, headers=headers, json=data_template)
 
-    # 2. SEND THE AUDIO (Direct)
+    # SEND AUDIO (Best Effort)
     if media_id:
-        print("⏳ Waiting 2 seconds...")
-        time.sleep(2)
-        print("📤 Sending Audio...")
         data_audio = {
             "messaging_product": "whatsapp",
             "to": TO_NUMBER,
             "type": "audio",
             "audio": {"id": media_id}
         }
-        r = requests.post(url, headers=headers, json=data_audio)
-        
-        # Log success/fail for audio
-        if "error" in r.json():
-            print("⚠️ Audio held back (Session closed). Reply 'Hi' to get it next time!")
-        else:
-            print("✅ Audio Sent!")
+        requests.post(url, headers=headers, json=data_audio)
 
 if __name__ == "__main__":
     words_array = get_content()
