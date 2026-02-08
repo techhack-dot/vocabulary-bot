@@ -4,64 +4,65 @@ from gtts import gTTS
 import urllib.parse
 import sys
 import random
+import time
 
 # --- CONFIGURATION ---
 WHATSAPP_TOKEN = os.environ["WHATSAPP_TOKEN"]
 PHONE_ID = os.environ["PHONE_NUMBER_ID"]
 TO_NUMBER = os.environ["RECIPIENT_NUMBER"] 
 
-# TEMPLATE NAME (Keep your working one)
+# *** USING YOUR 5-SLOT TEMPLATE ***
 TEMPLATE_NAME = "vocab_list_5" 
 TEMPLATE_LANG = "en_US"
 
-# --- RANDOM TOPIC GENERATOR ---
-TOPICS = [
-    "Nature and Environment", "Business and Leadership", "Deep Emotions", 
-    "Technology and Future", "Art and Creativity", "Travel and Adventure", 
-    "Science and Space", "History and Culture", "Food and Taste", 
-    "Philosophy and Wisdom", "Music and Sound", "Architecture",
-    "Psychology", "Mystery and Secrets", "War and Peace"
-]
-
 def get_content():
-    # 1. Pick a random topic
-    todays_topic = random.choice(TOPICS)
-    
-    
-    # 2. Add a random seed number so the AI never gives the exact same answer twice
-    random_seed = random.randint(1, 10000)
+    # Retry logic: Try 3 times to get fresh words
+    for attempt in range(1, 4):
+        print(f"🤖 Asking Pollinations AI (Attempt {attempt}/3)...")
+        
+        # 1. Randomize Topic & Seed to force new words
+        topics = ["business", "nature", "emotions", "technology", "art", "history"]
+        topic = random.choice(topics)
+        seed = random.randint(1, 99999)
+        
+        # 2. Construct Prompt
+        prompt = f"Teach me 5 useful English words related to {topic}. Format exactly: Word - Meaning. ||| Word - Meaning. ||| Word - Meaning. ||| Word - Meaning. ||| Word - Meaning. (Seed {seed})"
+        encoded_prompt = urllib.parse.quote(prompt)
+        url = f"https://text.pollinations.ai/{encoded_prompt}"
+        
+        # 3. Add Fake Browser Headers (Helps avoid blocks)
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
+        }
+        
+        try:
+            response = requests.get(url, headers=headers, timeout=15)
+            if response.status_code == 200:
+                full_text = response.text
+                parts = full_text.split("|||")
+                # Clean up whitespace
+                clean_parts = [p.strip() for p in parts if p.strip()]
+                
+                # Validation: Did we actually get 5 parts?
+                if len(clean_parts) >= 5:
+                    print("✅ AI Success!")
+                    return clean_parts[:5]
+                else:
+                    print(f"⚠️ AI returned incomplete list: {len(clean_parts)} items.")
+            else:
+                print(f"⚠️ AI Server Error: {response.status_code}")
+                
+        except Exception as e:
+            print(f"⚠️ Connection Error: {e}")
+        
+        # Wait 2 seconds before trying again
+        time.sleep(2)
 
-    # 3. Construct the prompt with the Topic + Seed
-    prompt = f"Teach me 5 advanced English words related to '{todays_topic}'. Format exactly: Word - Meaning. ||| Word - Meaning. ||| Word - Meaning. ||| Word - Meaning. ||| Word - Meaning. (Seed: {random_seed})"
-    
-    encoded_prompt = urllib.parse.quote(prompt)
-    url = f"https://text.pollinations.ai/{encoded_prompt}"
-    
-    try:
-        response = requests.get(url)
-        if response.status_code == 200:
-            full_text = response.text
-            parts = full_text.split("|||")
-            clean_parts = [p.strip() for p in parts if p.strip()]
-            
-            # Ensure we have 5 parts
-            while len(clean_parts) < 5:
-                clean_parts.append(f"Bonus: Learn more about {todays_topic}!")
-            
-            return clean_parts[:5]
-    except:
-        pass
-    
-    return [
-        "Resilience - Recover quickly.",
-        "Serendipity - Happy accident.",
-        "Ephemeral - Short-lived.",
-        "Eloquent - Speaks well.",
-        "Solitude - Being alone."
-    ]
+    # IF WE REACH HERE, ALL 3 ATTEMPTS FAILED
+    print("🚨 CRITICAL FAILURE: AI could not generate 5 words after 3 attempts.")
+    sys.exit(1) # This forces the workflow to show a RED CROSS ❌
 
 def create_audio(word_list):
-    # Read the words
     script = f"Here are your daily words. 1. {word_list[0]}. 2. {word_list[1]}. 3. {word_list[2]}. 4. {word_list[3]}. 5. {word_list[4]}."
     tts = gTTS(text=script, lang='en', slow=False) 
     filename = "lesson.mp3"
@@ -78,8 +79,12 @@ def upload_media(filename):
     }
     try:
         response = requests.post(url, headers=headers, files=files)
+        if response.status_code != 200:
+            print(f"❌ Upload Failed: {response.text}")
+            return None
         return response.json().get('id')
-    except:
+    except Exception as e:
+        print(f"❌ Upload Error: {e}")
         return None
 
 def send_sequence(media_id, word_list):
@@ -89,8 +94,7 @@ def send_sequence(media_id, word_list):
         "Content-Type": "application/json"
     }
     
-    # SEND THE 5-SLOT TEMPLATE
-    print("📤 Sending Template...")
+    print("📤 Sending 5-Slot Template...")
     data_template = {
         "messaging_product": "whatsapp",
         "to": TO_NUMBER,
@@ -112,10 +116,13 @@ def send_sequence(media_id, word_list):
             ]
         }
     }
-    requests.post(url, headers=headers, json=data_template)
+    r = requests.post(url, headers=headers, json=data_template)
+    print(f"Template Status: {r.json()}")
 
-    # SEND AUDIO (Best Effort)
     if media_id:
+        print("⏳ Waiting 2 seconds...")
+        time.sleep(2)
+        print("📤 Sending Audio...")
         data_audio = {
             "messaging_product": "whatsapp",
             "to": TO_NUMBER,
