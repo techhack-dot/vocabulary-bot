@@ -99,7 +99,9 @@ on:
         └── README.md            # Documentation
 
 
+## 📊 Workflow Diagram
 
+```mermaid
 graph TD
     A[🕒 8:00 AM Timer] -->|Triggers| B(GitHub Actions Runner)
     B -->|Executes| C{main.py Script}
@@ -126,3 +128,4 @@ graph TD
     end
 
     N -->|Delivers| O((👤 User WhatsApp))
+```
