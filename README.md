@@ -71,21 +71,21 @@ on:
   schedule:
     # 02:30 UTC = 08:00 AM IST
     - cron: '30 2 * * *'
+```yaml
 
-
-🧠 How It Works (Logic Flow)
-1.Wake Up: GitHub Actions triggers the workflow at the scheduled time.
-2.Generate: The script calls Pollinations.ai to generate 5 words based on a random topic (e.g., Business, Nature, Emotion) to ensure variety.
-3.Process:
+4. How It Works (Logic Flow)
+     1.Wake Up: GitHub Actions triggers the workflow at the scheduled time.
+     2.Generate: The script calls Pollinations.ai to generate 5 words based on a random topic (e.g., Business, Nature, Emotion) to ensure variety.
+     3.Process:
       * Splits the AI response into 5 distinct parts to fit the WhatsApp Template.
       * Generates an MP3 file (lesson.mp3) using gTTS.
-4.Upload: The MP3 is uploaded to WhatsApp servers to get a valid MEDIA_ID.
-5.Deliver:
+     4.Upload: The MP3 is uploaded to WhatsApp servers to get a valid MEDIA_ID.
+     5.Deliver:
       Step 1: Sends the Text Template (Guaranteed delivery).
       Step 2: Sends the Audio File (Direct message).
 
 
-📂 Project Structure
+5. Project Structure
 ├── .github/workflows
 │   └── daily_bot.yml    # The automation timer
 ├── main.py              # The core logic (AI, Audio, WhatsApp)
