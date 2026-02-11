@@ -97,3 +97,32 @@ on:
         ├── main.py              # The core logic (AI, Audio, WhatsApp)
         ├── requirements.txt     # Python dependencies
         └── README.md            # Documentation
+
+
+
+graph TD
+    A[🕒 8:00 AM Timer] -->|Triggers| B(GitHub Actions Runner)
+    B -->|Executes| C{main.py Script}
+    
+    subgraph "Content Generation"
+    C -->|Generates Prompt| D[Random Topic + Seed]
+    D -->|API Request| E[Pollinations.ai]
+    E -->|Returns Text| F[Parse & Clean Words]
+    F -->|Failover Check| G{AI Success?}
+    G -- No --> H[Load Backup List]
+    G -- Yes --> I[Format List for WhatsApp]
+    end
+
+    subgraph "Audio Processing"
+    I -->|Text-to-Speech| J[gTTS Library]
+    J -->|Generates| K[lesson.mp3]
+    K -->|POST Request| L[WhatsApp Media API]
+    L -->|Returns| M[Media ID]
+    end
+
+    subgraph "Message Delivery"
+    I -->|Step 1: Text Template| N[WhatsApp Cloud API]
+    M -->|Step 2: Audio File| N
+    end
+
+    N -->|Delivers| O((👤 User WhatsApp))
