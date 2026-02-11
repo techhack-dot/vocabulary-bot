@@ -71,9 +71,9 @@ on:
   schedule:
     # 02:30 UTC = 08:00 AM IST
     - cron: '30 2 * * *'
-```yaml
+```
 
-4. How It Works (Logic Flow)
+### 4. How It Works (Logic Flow)
      1.Wake Up: GitHub Actions triggers the workflow at the scheduled time.
      2.Generate: The script calls Pollinations.ai to generate 5 words based on a random topic (e.g., Business, Nature, Emotion) to ensure variety.
      3.Process:
@@ -85,9 +85,9 @@ on:
       Step 2: Sends the Audio File (Direct message).
 
 
-5. Project Structure
-├── .github/workflows
-│   └── daily_bot.yml    # The automation timer
-├── main.py              # The core logic (AI, Audio, WhatsApp)
-├── requirements.txt     # Python dependencies
-└── README.md            # Documentation
+### 5. Project Structure
+        ├── .github/workflows
+        │   └── daily_bot.yml    # The automation timer
+        ├── main.py              # The core logic (AI, Audio, WhatsApp)
+        ├── requirements.txt     # Python dependencies
+        └── README.md            # Documentation
